@@ -1,0 +1,72 @@
+# Fixed Provenance — tag-on-publish (TEMPLATE)
+#
+# This workflow is a TEMPLATE. It does nothing in this repo. Copy it into a
+# publishing repo (the repo whose build produces a publishable web asset),
+# adapt the paths and inputs, and keep the fixed-provenance tool + wordlist
+# available to that repo (vendored copy or submodule — the publishing repo
+# and this registry repo must both stay private).
+#
+# What it does, on a publish:
+#   1. Runs tools/tag_release.py, which computes the anchor set for
+#      <asset-id> + <version>, substitutes the {{FP_ANCHOR_n}} placeholders
+#      in the asset source, and appends the set to the registry.
+#   2. Commits the tagged asset and the updated registry back, so git
+#      history timestamps the anchor set — that history is the proof
+#      mechanism if a copy ever resurfaces.
+#
+# Prerequisites in the publishing repo:
+#   - The asset source carries {{FP_ANCHOR_1}}..{{FP_ANCHOR_4}} placeholders
+#     at spots where a word combination reads naturally (a human/generator
+#     placement discipline; the script only substitutes).
+#   - registry/registry.json exists (start from this repo's empty registry).
+#   - The workflow's token may push to the branch the registry lives on.
+
+name: Fixed Provenance — tag on publish
+
+on:
+  # Manual publish: a human sets the asset id and the new version label.
+  workflow_dispatch:
+    inputs:
+      asset_id:
+        description: "Asset identifier (stable across versions)"
+        required: true
+      version:
+        description: "Version label for this publish (e.g. 2026-12-06)"
+        required: true
+      asset_path:
+        description: "Path to the asset source file to tag"
+        required: true
+  # Alternative trigger: tag on release instead of manual dispatch.
+  # release:
+  #   types: [published]
+
+permissions:
+  contents: write # needed to commit the registry update back
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the publishing repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Compute, embed, and register this version's anchors
+        run: |
+          python3 tools/tag_release.py tag \
+            --asset "${{ inputs.asset_path }}" \
+            --asset-id "${{ inputs.asset_id }}" \
+            --version "${{ inputs.version }}" \
+            --git-sha "${{ github.sha }}"
+
+      - name: Commit the tagged asset and registry update
+        run: |
+          git config user.name "fixed-provenance[bot]"
+          git config user.email "fixed-provenance@localhost"
+          git add "${{ inputs.asset_path }}" registry/registry.json
+          git commit -m "Fixed Provenance: tag ${{ inputs.asset_id }} ${{ inputs.version }}"
+          git push
