@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.DS_Store
+# The registry (registry/registry.json) is committed on purpose — its git
+# history is part of the proof mechanism. Do not ignore it.
