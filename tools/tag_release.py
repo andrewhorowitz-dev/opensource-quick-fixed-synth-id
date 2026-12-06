@@ -1,23 +1,30 @@
 #!/usr/bin/env python3
 """Fixed Provenance — publish-time anchor tagger and verifier.
 
-Fixed Provenance is the base system behind Andrew's provenance layers
-(the prompt layer, Prompt Provenance, is one application of it). At publish
-time this script:
+Fixed Provenance is a method for proving which published version a copy of
+a document or page came from. This script is its reference tool. At publish
+time it:
 
   1. computes a unique set of anchor word-combinations for one version of
      one asset (deterministic from asset id + version + seed counter),
   2. embeds ("tags") the anchors into the asset by substituting
      {{FP_ANCHOR_n}} placeholders the author placed where the phrases read
      naturally,
-  3. records the set in the private registry (registry/registry.json),
-     advancing the seed counter until the set collides with no prior entry.
+  3. records the set in the operator's registry, advancing the seed
+     counter until the set collides with no prior entry.
 
 Later, `verify` searches a suspect text for registered anchor sets and
 reports which version's anchors it carries.
 
+The registry is OPERATOR DATA: it is yours, it is private, and it never
+lives in this repository. By default the tool reads and writes it at
+$FIXED_PROVENANCE_REGISTRY, or ~/.fixed-provenance/registry.json when the
+variable is unset; --registry overrides the path for a single run. The
+repo ships only registry/registry.example.json, a schema example with a
+clearly fake entry.
+
 Detective, not preventive: a determined rewrite defeats the anchors.
-Git history is the proof mechanism. Standard library only, by design.
+Standard library only, by design.
 
 Usage:
   tag_release.py tag    --asset page.html --asset-id my-site \
@@ -31,6 +38,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import random
 import re
 import sys
@@ -42,8 +50,30 @@ WORDS_PER_ANCHOR = 3
 PLACEHOLDER_RE = re.compile(r"\{\{FP_ANCHOR_(\d+)\}\}")
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_REGISTRY = REPO_ROOT / "registry" / "registry.json"
 DEFAULT_WORDLIST = REPO_ROOT / "tools" / "wordlist.txt"
+
+REGISTRY_ENV_VAR = "FIXED_PROVENANCE_REGISTRY"
+
+
+def default_registry_path() -> Path:
+    """Where the operator's live registry lives, absent an override.
+
+    $FIXED_PROVENANCE_REGISTRY when set, else
+    ~/.fixed-provenance/registry.json. Either way the path is OUTSIDE this
+    repository: a live registry is private operator data and must never be
+    committed here.
+    """
+    env = os.environ.get(REGISTRY_ENV_VAR)
+    if env:
+        return Path(env).expanduser()
+    return Path.home() / ".fixed-provenance" / "registry.json"
+
+
+def resolve_registry_path(explicit=None) -> Path:
+    """An explicit --registry path wins; otherwise the default location."""
+    if explicit:
+        return Path(explicit)
+    return default_registry_path()
 
 
 # ---------------------------------------------------------------- wordlist
@@ -174,7 +204,8 @@ def verify_text(text: str, registry: dict) -> list[dict]:
 # -------------------------------------------------------------------- CLI
 
 def cmd_tag(args) -> int:
-    registry = load_registry(args.registry)
+    registry_path = resolve_registry_path(args.registry)
+    registry = load_registry(registry_path)
     wordlist = load_wordlist(args.wordlist)
 
     existing = find_entry(registry, args.asset_id, args.version)
@@ -213,7 +244,7 @@ def cmd_tag(args) -> int:
             "anchors": anchors,
             "seed_counter": seed_counter,
         })
-        save_registry(args.registry, registry)
+        save_registry(registry_path, registry)
 
     print(json.dumps({
         "asset_id": args.asset_id,
@@ -228,7 +259,7 @@ def cmd_tag(args) -> int:
 
 
 def cmd_verify(args) -> int:
-    registry = load_registry(args.registry)
+    registry = load_registry(resolve_registry_path(args.registry))
     text = Path(args.file).read_text(encoding="utf-8")
     results = verify_text(text, registry)
     if not results:
@@ -254,7 +285,11 @@ def main(argv=None) -> int:
     p_tag.add_argument("--version", required=True)
     p_tag.add_argument("--out", help="output path (default: in place)")
     p_tag.add_argument("--git-sha", default=None)
-    p_tag.add_argument("--registry", default=str(DEFAULT_REGISTRY))
+    p_tag.add_argument("--registry", default=None,
+                       help="path to YOUR registry file (operator data, "
+                            "kept outside this repo). Default: "
+                            "$FIXED_PROVENANCE_REGISTRY or "
+                            "~/.fixed-provenance/registry.json")
     p_tag.add_argument("--wordlist", default=str(DEFAULT_WORDLIST))
     p_tag.add_argument("--allow-no-markers", action="store_true",
                        help="register the set even if the asset has no "
@@ -263,7 +298,11 @@ def main(argv=None) -> int:
 
     p_verify = sub.add_parser("verify", help="search a text for registered anchors")
     p_verify.add_argument("--file", required=True)
-    p_verify.add_argument("--registry", default=str(DEFAULT_REGISTRY))
+    p_verify.add_argument("--registry", default=None,
+                          help="path to YOUR registry file (operator data, "
+                               "kept outside this repo). Default: "
+                               "$FIXED_PROVENANCE_REGISTRY or "
+                               "~/.fixed-provenance/registry.json")
     p_verify.set_defaults(func=cmd_verify)
 
     args = parser.parse_args(argv)

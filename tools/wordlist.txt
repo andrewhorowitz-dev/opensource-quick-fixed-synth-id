@@ -1,7 +1,10 @@
-# Fixed Provenance anchor word pool.
+# Fixed Provenance anchor word pool — the shipped starter pool (public).
 # Uncommon-but-natural English words: concrete nouns and quiet modifiers that
 # combine into ordinary phrases. One word per line; blank lines and lines
-# starting with # are ignored. Keep this file private — it is seed material.
+# starting with # are ignored.
+# Operators may substitute their own pool. Because anchor sets derive
+# deterministically from the pool, a CUSTOMIZED pool is operator data:
+# keep your instance private, with your registry, outside any public repo.
 # A few everyday words are deliberately excluded so this pool cannot
 # reproduce anchor phrases already in use by other provenance layers.
 brass
