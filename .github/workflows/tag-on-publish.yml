@@ -1,25 +1,35 @@
 # Fixed Provenance — tag-on-publish (TEMPLATE)
 #
 # This workflow is a TEMPLATE. It does nothing in this repo. Copy it into a
-# publishing repo (the repo whose build produces a publishable web asset),
-# adapt the paths and inputs, and keep the fixed-provenance tool + wordlist
-# available to that repo (vendored copy or submodule — the publishing repo
-# and this registry repo must both stay private).
+# publishing repo (the repo whose build produces a publishable web asset)
+# and adapt the paths and inputs.
 #
 # What it does, on a publish:
-#   1. Runs tools/tag_release.py, which computes the anchor set for
-#      <asset-id> + <version>, substitutes the {{FP_ANCHOR_n}} placeholders
-#      in the asset source, and appends the set to the registry.
-#   2. Commits the tagged asset and the updated registry back, so git
-#      history timestamps the anchor set — that history is the proof
-#      mechanism if a copy ever resurfaces.
+#   1. Checks out the operator's PRIVATE registry store (a separate private
+#      repo holding only registry.json) next to the publishing repo.
+#   2. Runs tools/tag_release.py with --registry pointing at that private
+#      checkout: computes the anchor set for <asset-id> + <version>,
+#      substitutes the {{FP_ANCHOR_n}} placeholders in the asset source,
+#      and appends the set to the registry.
+#   3. Commits the updated registry back to the PRIVATE registry repo, and
+#      the tagged asset to the publishing repo. The timestamped history of
+#      the private registry repo is the proof mechanism if a copy ever
+#      resurfaces.
 #
-# Prerequisites in the publishing repo:
+# The registry is operator data. It must NEVER be committed to this repo or
+# to any public repo — that is why this template keeps it in a separate
+# private checkout instead of a registry/ folder in the publishing repo.
+#
+# Prerequisites:
+#   - The fixed-provenance tool + a wordlist are available to the publishing
+#     repo (vendored copy or submodule). If you use your own wordlist
+#     instead of the shipped starter pool, that wordlist is operator data
+#     too: keep it with the registry, not in a public repo.
 #   - The asset source carries {{FP_ANCHOR_1}}..{{FP_ANCHOR_4}} placeholders
 #     at spots where a word combination reads naturally (a human/generator
 #     placement discipline; the script only substitutes).
-#   - registry/registry.json exists (start from this repo's empty registry).
-#   - The workflow's token may push to the branch the registry lives on.
+#   - A secret (e.g. FP_REGISTRY_TOKEN) with write access to the private
+#     registry repo, and an input naming that repo.
 
 name: Fixed Provenance — tag on publish
 
@@ -36,12 +46,15 @@ on:
       asset_path:
         description: "Path to the asset source file to tag"
         required: true
+      registry_repo:
+        description: "Your PRIVATE registry repo (owner/name) — operator data"
+        required: true
   # Alternative trigger: tag on release instead of manual dispatch.
   # release:
   #   types: [published]
 
 permissions:
-  contents: write # needed to commit the registry update back
+  contents: write # needed to commit the tagged asset back
 
 jobs:
   tag:
@@ -49,6 +62,13 @@ jobs:
     steps:
       - name: Check out the publishing repo
         uses: actions/checkout@v4
+
+      - name: Check out the private registry store
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.registry_repo }}
+          token: ${{ secrets.FP_REGISTRY_TOKEN }}
+          path: .fp-registry
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -61,12 +81,22 @@ jobs:
             --asset "${{ inputs.asset_path }}" \
             --asset-id "${{ inputs.asset_id }}" \
             --version "${{ inputs.version }}" \
-            --git-sha "${{ github.sha }}"
+            --git-sha "${{ github.sha }}" \
+            --registry .fp-registry/registry.json
 
-      - name: Commit the tagged asset and registry update
+      - name: Commit the registry update to the PRIVATE registry repo
+        working-directory: .fp-registry
         run: |
           git config user.name "fixed-provenance[bot]"
           git config user.email "fixed-provenance@localhost"
-          git add "${{ inputs.asset_path }}" registry/registry.json
+          git add registry.json
+          git commit -m "Register ${{ inputs.asset_id }} ${{ inputs.version }}"
+          git push
+
+      - name: Commit the tagged asset (never the registry)
+        run: |
+          git config user.name "fixed-provenance[bot]"
+          git config user.email "fixed-provenance@localhost"
+          git add "${{ inputs.asset_path }}"
           git commit -m "Fixed Provenance: tag ${{ inputs.asset_id }} ${{ inputs.version }}"
           git push
