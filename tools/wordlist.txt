@@ -1,4 +1,4 @@
-# Fixed Provenance anchor word pool — the shipped starter pool (public).
+# Quick Fix Synth ID anchor word pool — the shipped starter pool (public).
 # Uncommon-but-natural English words: concrete nouns and quiet modifiers that
 # combine into ordinary phrases. One word per line; blank lines and lines
 # starting with # are ignored.

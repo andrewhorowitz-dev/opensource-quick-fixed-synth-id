@@ -6,7 +6,7 @@ __pycache__/
 
 # A live registry is private OPERATOR DATA and must never be committed to
 # this repository (it will be public). The tool keeps it outside the repo
-# by default ($FIXED_PROVENANCE_REGISTRY or ~/.fixed-provenance/). This
+# by default ($QUICK_FIX_SYNTH_ID_REGISTRY or ~/.quick-fix-synth-id/). This
 # pattern is the guardrail in case one is ever created inside the tree by
 # mistake. Only registry/registry.example.json — schema plus one clearly
 # fake entry — is tracked.

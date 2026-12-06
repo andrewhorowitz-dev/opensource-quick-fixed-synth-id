@@ -1,4 +1,4 @@
-"""Tests for tools/tag_release.py — Fixed Provenance tagger/verifier.
+"""Tests for tools/tag_release.py — Quick Fix Synth ID tagger/verifier.
 
 Run from the repo root:  python3 -m unittest discover -s tests -v
 Standard library only, like the tool itself.
@@ -106,10 +106,85 @@ class EmbedAndVerifyTests(unittest.TestCase):
         self.assertEqual(results, [])
 
 
+class VerifyConfidenceTests(unittest.TestCase):
+    """The verifier reports a fuzzy confidence score (0.0–1.0) per
+    version: coverage of the anchor set, discounted by relative-order
+    violations. Synthetic stand-in phrases only — never a real anchor."""
+
+    ANCHORS = ["alpha bravo charlie", "delta echo foxtrot",
+               "golf hotel india", "juliet kilo lima"]
+
+    def _registry(self):
+        return {"schema": 1, "entries": [{
+            "asset_id": "my-site", "version": "v1",
+            "published_at": "2026-12-06T00:00:00Z", "git_sha": None,
+            "anchors": list(self.ANCHORS), "seed_counter": 0,
+        }]}
+
+    def test_confidence_full_set_in_order_is_one(self):
+        text = "Start. " + " … ".join(self.ANCHORS) + ". End."
+        results = fp.verify_text(text, self._registry())
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["confidence"], 1.0)
+        self.assertTrue(results[0]["full_match"])
+
+    def test_confidence_partial_set_in_order_scores_by_coverage(self):
+        text = "Only " + self.ANCHORS[0] + " and " + self.ANCHORS[1] + "."
+        results = fp.verify_text(text, self._registry())
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["matched_count"], 2)
+        self.assertEqual(results[0]["confidence"], 0.5)
+        self.assertFalse(results[0]["full_match"])
+
+    def test_confidence_single_anchor_scores_its_coverage(self):
+        results = fp.verify_text(
+            "A page mentioning " + self.ANCHORS[2] + " once.",
+            self._registry())
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["confidence"], 0.25)
+
+    def test_confidence_order_violation_reduces_score(self):
+        in_order = fp.verify_text(
+            self.ANCHORS[0] + " then " + self.ANCHORS[1],
+            self._registry())[0]["confidence"]
+        reversed_pair = fp.verify_text(
+            self.ANCHORS[1] + " then " + self.ANCHORS[0],
+            self._registry())[0]["confidence"]
+        self.assertEqual(in_order, 0.5)
+        self.assertEqual(reversed_pair, 0.25)
+        self.assertLess(reversed_pair, in_order)
+
+    def test_confidence_full_set_reversed_scores_half(self):
+        text = " … ".join(reversed(self.ANCHORS))
+        results = fp.verify_text(text, self._registry())
+        self.assertEqual(len(results), 1)
+        self.assertTrue(results[0]["full_match"])
+        self.assertEqual(results[0]["confidence"], 0.5)
+
+    def test_results_sorted_by_confidence(self):
+        registry = self._registry()
+        registry["entries"].append({
+            "asset_id": "other-site", "version": "v9",
+            "published_at": "2026-12-06T00:00:00Z", "git_sha": None,
+            "anchors": ["mike november oscar", "papa quebec romeo",
+                        "sierra tango uniform", "victor whiskey xray"],
+            "seed_counter": 0,
+        })
+        text = ("Full set: " + " … ".join(self.ANCHORS)
+                + ". One stray: mike november oscar.")
+        results = fp.verify_text(text, registry)
+        self.assertEqual(len(results), 2)
+        self.assertEqual(results[0]["asset_id"], "my-site")
+        self.assertEqual(results[0]["confidence"], 1.0)
+        self.assertEqual(results[1]["asset_id"], "other-site")
+        self.assertEqual(results[1]["confidence"], 0.25)
+
+
 class RegistryPathTests(unittest.TestCase):
     """The live registry is operator data: by default it must resolve to a
-    path OUTSIDE this repository — $FIXED_PROVENANCE_REGISTRY when set,
-    else ~/.fixed-provenance/registry.json. An explicit path always wins."""
+    path OUTSIDE this repository — $QUICK_FIX_SYNTH_ID_REGISTRY when set
+    (with the legacy $FIXED_PROVENANCE_REGISTRY as fallback), else
+    ~/.quick-fix-synth-id/registry.json. An explicit path always wins."""
 
     def test_default_registry_uses_env_var(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -118,18 +193,37 @@ class RegistryPathTests(unittest.TestCase):
                     os.environ, {fp.REGISTRY_ENV_VAR: target}):
                 self.assertEqual(fp.default_registry_path(), Path(target))
 
+    def test_default_registry_prefers_new_env_var_over_legacy(self):
+        with mock.patch.dict(os.environ, {
+                fp.REGISTRY_ENV_VAR: "/new/registry.json",
+                fp.LEGACY_REGISTRY_ENV_VAR: "/legacy/registry.json"}):
+            self.assertEqual(fp.default_registry_path(),
+                             Path("/new/registry.json"))
+
+    def test_default_registry_falls_back_to_legacy_env_var(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"HOME": tmp}):
+                os.environ.pop(fp.REGISTRY_ENV_VAR, None)
+                with mock.patch.dict(
+                        os.environ,
+                        {fp.LEGACY_REGISTRY_ENV_VAR: "/legacy/registry.json"}):
+                    self.assertEqual(fp.default_registry_path(),
+                                     Path("/legacy/registry.json"))
+
     def test_default_registry_falls_back_to_home_dotdir(self):
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.dict(os.environ, {"HOME": tmp}):
                 os.environ.pop(fp.REGISTRY_ENV_VAR, None)
+                os.environ.pop(fp.LEGACY_REGISTRY_ENV_VAR, None)
                 self.assertEqual(
                     fp.default_registry_path(),
-                    Path(tmp) / ".fixed-provenance" / "registry.json")
+                    Path(tmp) / ".quick-fix-synth-id" / "registry.json")
 
     def test_default_registry_is_outside_repo(self):
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.dict(os.environ, {"HOME": tmp}):
                 os.environ.pop(fp.REGISTRY_ENV_VAR, None)
+                os.environ.pop(fp.LEGACY_REGISTRY_ENV_VAR, None)
                 path = fp.default_registry_path()
                 self.assertFalse(
                     str(path).startswith(str(fp.REPO_ROOT)),

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Fixed Provenance — publish-time anchor tagger and verifier.
+"""Quick Fix Synth ID — publish-time anchor tagger and verifier.
 
-Fixed Provenance is a method for proving which published version a copy of
-a document or page came from. This script is its reference tool. At publish
-time it:
+Quick Fix Synth ID is an open-source package (method + tooling, not a full
+system) for proving which published version a copy of a document or page
+came from: a quick, fixed, smaller cousin of Google's SynthID-Text. This
+script is its reference tool. At publish time it:
 
   1. computes a unique set of anchor word-combinations for one version of
      one asset (deterministic from asset id + version + seed counter),
@@ -14,14 +15,19 @@ time it:
      counter until the set collides with no prior entry.
 
 Later, `verify` searches a suspect text for registered anchor sets and
-reports which version's anchors it carries.
+reports, per version, a fuzzy confidence score (0.0–1.0) based on how many
+of the version's anchors are present and whether they appear in their
+registered relative order — real copies shift words around, so detection
+is a score, not an exact-match yes/no. The detector is public: it ships
+in this repo, unlike the hidden detectors behind hosted watermarking.
 
 The registry is OPERATOR DATA: it is yours, it is private, and it never
 lives in this repository. By default the tool reads and writes it at
-$FIXED_PROVENANCE_REGISTRY, or ~/.fixed-provenance/registry.json when the
-variable is unset; --registry overrides the path for a single run. The
-repo ships only registry/registry.example.json, a schema example with a
-clearly fake entry.
+$QUICK_FIX_SYNTH_ID_REGISTRY (falling back to the legacy
+$FIXED_PROVENANCE_REGISTRY), or ~/.quick-fix-synth-id/registry.json when
+neither variable is set; --registry overrides the path for a single run.
+The repo ships only registry/registry.example.json, a schema example with
+a clearly fake entry.
 
 Detective, not preventive: a determined rewrite defeats the anchors.
 Standard library only, by design.
@@ -52,21 +58,23 @@ PLACEHOLDER_RE = re.compile(r"\{\{FP_ANCHOR_(\d+)\}\}")
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_WORDLIST = REPO_ROOT / "tools" / "wordlist.txt"
 
-REGISTRY_ENV_VAR = "FIXED_PROVENANCE_REGISTRY"
+REGISTRY_ENV_VAR = "QUICK_FIX_SYNTH_ID_REGISTRY"
+LEGACY_REGISTRY_ENV_VAR = "FIXED_PROVENANCE_REGISTRY"
 
 
 def default_registry_path() -> Path:
     """Where the operator's live registry lives, absent an override.
 
-    $FIXED_PROVENANCE_REGISTRY when set, else
-    ~/.fixed-provenance/registry.json. Either way the path is OUTSIDE this
-    repository: a live registry is private operator data and must never be
-    committed here.
+    $QUICK_FIX_SYNTH_ID_REGISTRY when set, else the legacy
+    $FIXED_PROVENANCE_REGISTRY, else ~/.quick-fix-synth-id/registry.json.
+    Either way the path is OUTSIDE this repository: a live registry is
+    private operator data and must never be committed here.
     """
-    env = os.environ.get(REGISTRY_ENV_VAR)
+    env = os.environ.get(REGISTRY_ENV_VAR) or os.environ.get(
+        LEGACY_REGISTRY_ENV_VAR)
     if env:
         return Path(env).expanduser()
-    return Path.home() / ".fixed-provenance" / "registry.json"
+    return Path.home() / ".quick-fix-synth-id" / "registry.json"
 
 
 def resolve_registry_path(explicit=None) -> Path:
@@ -177,17 +185,56 @@ def embed_anchors(text: str, anchors: list[str]):
 
 # -------------------------------------------------------------- verification
 
+def confidence_score(positions: list[int], anchor_count: int) -> float:
+    """Fuzzy confidence (0.0–1.0) for one version's anchor set.
+
+    `positions` are the text offsets of the matched anchors, listed in
+    registry order. The score combines:
+
+    - coverage: matched anchors / total anchors in the set, and
+    - relative order: of the adjacent pairs in that registry-ordered
+      position list, the fraction that are in increasing text order.
+
+    confidence = coverage * (0.5 + 0.5 * order_ratio)
+
+    A complete set in its registered order scores 1.0. Partial matches
+    score proportionally; order violations reduce the score (a complete
+    but fully reversed set scores 0.5). A single matched anchor has no
+    order to violate, so its order ratio is 1.0. Deterministic, and
+    derived only from presence and relative order — real copies shift
+    words around, so detection is a score, never an exact-match yes/no.
+    """
+    if not positions or anchor_count <= 0:
+        return 0.0
+    coverage = len(positions) / anchor_count
+    if len(positions) >= 2:
+        in_order = sum(
+            1 for a, b in zip(positions, positions[1:]) if b > a)
+        order_ratio = in_order / (len(positions) - 1)
+    else:
+        order_ratio = 1.0
+    return round(coverage * (0.5 + 0.5 * order_ratio), 4)
+
+
 def verify_text(text: str, registry: dict) -> list[dict]:
     """Report every registered version whose anchors appear in `text`.
 
-    Matching is a case-insensitive literal search. Results are sorted by
-    matched-anchor count, strongest first; `full_match` marks a version
-    whose complete anchor set is present — the provenance proof.
+    Matching is a case-insensitive literal search. Each result carries a
+    fuzzy `confidence` score (see confidence_score): the full anchor set
+    present in registered order scores 1.0 and sets `full_match` — the
+    provenance proof; partial or reordered matches score lower instead of
+    failing outright. Results are sorted by confidence, strongest first.
     """
     haystack = text.lower()
     results = []
     for entry in registry["entries"]:
-        matched = [a for a in entry["anchors"] if a.lower() in haystack]
+        matched = []
+        positions = []
+        for anchor in entry["anchors"]:
+            idx = haystack.find(anchor.lower())
+            if idx >= 0:
+                matched.append(anchor)
+                positions.append(idx)
         if matched:
             results.append({
                 "asset_id": entry["asset_id"],
@@ -195,9 +242,12 @@ def verify_text(text: str, registry: dict) -> list[dict]:
                 "matched": matched,
                 "matched_count": len(matched),
                 "anchor_count": len(entry["anchors"]),
+                "confidence": confidence_score(
+                    positions, len(entry["anchors"])),
                 "full_match": len(matched) == len(entry["anchors"]),
             })
-    results.sort(key=lambda r: (-r["matched_count"], r["asset_id"], r["version"]))
+    results.sort(key=lambda r: (-r["confidence"], -r["matched_count"],
+                                r["asset_id"], r["version"]))
     return results
 
 
@@ -268,7 +318,8 @@ def cmd_verify(args) -> int:
     for r in results:
         kind = "FULL MATCH" if r["full_match"] else "partial match"
         print(f"{kind}: {r['asset_id']} version {r['version']} "
-              f"({r['matched_count']}/{r['anchor_count']} anchors)")
+              f"({r['matched_count']}/{r['anchor_count']} anchors, "
+              f"confidence {r['confidence']:.2f})")
         for phrase in r["matched"]:
             print(f"  - {phrase}")
     return 0
@@ -276,7 +327,7 @@ def cmd_verify(args) -> int:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
-        description="Fixed Provenance publish-time tagger / verifier")
+        description="Quick Fix Synth ID publish-time tagger / verifier")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_tag = sub.add_parser("tag", help="compute, embed, and register anchors")
@@ -288,8 +339,8 @@ def main(argv=None) -> int:
     p_tag.add_argument("--registry", default=None,
                        help="path to YOUR registry file (operator data, "
                             "kept outside this repo). Default: "
-                            "$FIXED_PROVENANCE_REGISTRY or "
-                            "~/.fixed-provenance/registry.json")
+                            "$QUICK_FIX_SYNTH_ID_REGISTRY or "
+                            "~/.quick-fix-synth-id/registry.json")
     p_tag.add_argument("--wordlist", default=str(DEFAULT_WORDLIST))
     p_tag.add_argument("--allow-no-markers", action="store_true",
                        help="register the set even if the asset has no "
@@ -301,8 +352,8 @@ def main(argv=None) -> int:
     p_verify.add_argument("--registry", default=None,
                           help="path to YOUR registry file (operator data, "
                                "kept outside this repo). Default: "
-                               "$FIXED_PROVENANCE_REGISTRY or "
-                               "~/.fixed-provenance/registry.json")
+                               "$QUICK_FIX_SYNTH_ID_REGISTRY or "
+                               "~/.quick-fix-synth-id/registry.json")
     p_verify.set_defaults(func=cmd_verify)
 
     args = parser.parse_args(argv)

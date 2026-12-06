@@ -1,4 +1,4 @@
-# Fixed Provenance — tag-on-publish (TEMPLATE)
+# Quick Fix Synth ID — tag-on-publish (TEMPLATE)
 #
 # This workflow is a TEMPLATE. It does nothing in this repo. Copy it into a
 # publishing repo (the repo whose build produces a publishable web asset)
@@ -21,17 +21,17 @@
 # private checkout instead of a registry/ folder in the publishing repo.
 #
 # Prerequisites:
-#   - The fixed-provenance tool + a wordlist are available to the publishing
+#   - The quick-fix-synth-id tool + a wordlist are available to the publishing
 #     repo (vendored copy or submodule). If you use your own wordlist
 #     instead of the shipped starter pool, that wordlist is operator data
 #     too: keep it with the registry, not in a public repo.
 #   - The asset source carries {{FP_ANCHOR_1}}..{{FP_ANCHOR_4}} placeholders
 #     at spots where a word combination reads naturally (a human/generator
 #     placement discipline; the script only substitutes).
-#   - A secret (e.g. FP_REGISTRY_TOKEN) with write access to the private
+#   - A secret (e.g. QFS_REGISTRY_TOKEN) with write access to the private
 #     registry repo, and an input naming that repo.
 
-name: Fixed Provenance — tag on publish
+name: Quick Fix Synth ID — tag on publish
 
 on:
   # Manual publish: a human sets the asset id and the new version label.
@@ -67,8 +67,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ inputs.registry_repo }}
-          token: ${{ secrets.FP_REGISTRY_TOKEN }}
-          path: .fp-registry
+          token: ${{ secrets.QFS_REGISTRY_TOKEN }}
+          path: .qfs-registry
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -82,21 +82,21 @@ jobs:
             --asset-id "${{ inputs.asset_id }}" \
             --version "${{ inputs.version }}" \
             --git-sha "${{ github.sha }}" \
-            --registry .fp-registry/registry.json
+            --registry .qfs-registry/registry.json
 
       - name: Commit the registry update to the PRIVATE registry repo
-        working-directory: .fp-registry
+        working-directory: .qfs-registry
         run: |
-          git config user.name "fixed-provenance[bot]"
-          git config user.email "fixed-provenance@localhost"
+          git config user.name "quick-fix-synth-id[bot]"
+          git config user.email "quick-fix-synth-id@localhost"
           git add registry.json
           git commit -m "Register ${{ inputs.asset_id }} ${{ inputs.version }}"
           git push
 
       - name: Commit the tagged asset (never the registry)
         run: |
-          git config user.name "fixed-provenance[bot]"
-          git config user.email "fixed-provenance@localhost"
+          git config user.name "quick-fix-synth-id[bot]"
+          git config user.email "quick-fix-synth-id@localhost"
           git add "${{ inputs.asset_path }}"
-          git commit -m "Fixed Provenance: tag ${{ inputs.asset_id }} ${{ inputs.version }}"
+          git commit -m "Quick Fix Synth ID: tag ${{ inputs.asset_id }} ${{ inputs.version }}"
           git push
