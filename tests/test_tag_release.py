@@ -4,15 +4,20 @@ Run from the repo root:  python3 -m unittest discover -s tests -v
 Standard library only, like the tool itself.
 """
 
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 
 import tag_release as fp
 
 WORDLIST_PATH = Path(__file__).resolve().parent.parent / "tools" / "wordlist.txt"
+EXAMPLE_REGISTRY_PATH = (Path(__file__).resolve().parent.parent
+                         / "registry" / "registry.example.json")
 
 
 class AnchorComputationTests(unittest.TestCase):
@@ -99,6 +104,78 @@ class EmbedAndVerifyTests(unittest.TestCase):
             "An ordinary page about gardening, travel, and cooking.",
             registry)
         self.assertEqual(results, [])
+
+
+class RegistryPathTests(unittest.TestCase):
+    """The live registry is operator data: by default it must resolve to a
+    path OUTSIDE this repository — $FIXED_PROVENANCE_REGISTRY when set,
+    else ~/.fixed-provenance/registry.json. An explicit path always wins."""
+
+    def test_default_registry_uses_env_var(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = str(Path(tmp) / "my-registry.json")
+            with mock.patch.dict(
+                    os.environ, {fp.REGISTRY_ENV_VAR: target}):
+                self.assertEqual(fp.default_registry_path(), Path(target))
+
+    def test_default_registry_falls_back_to_home_dotdir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"HOME": tmp}):
+                os.environ.pop(fp.REGISTRY_ENV_VAR, None)
+                self.assertEqual(
+                    fp.default_registry_path(),
+                    Path(tmp) / ".fixed-provenance" / "registry.json")
+
+    def test_default_registry_is_outside_repo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"HOME": tmp}):
+                os.environ.pop(fp.REGISTRY_ENV_VAR, None)
+                path = fp.default_registry_path()
+                self.assertFalse(
+                    str(path).startswith(str(fp.REPO_ROOT)),
+                    "default registry must not live inside the repo tree")
+
+    def test_explicit_registry_path_overrides_env(self):
+        with mock.patch.dict(
+                os.environ, {fp.REGISTRY_ENV_VAR: "/env/registry.json"}):
+            self.assertEqual(
+                fp.resolve_registry_path("/explicit/registry.json"),
+                Path("/explicit/registry.json"))
+            self.assertEqual(fp.resolve_registry_path(None),
+                             Path("/env/registry.json"))
+            self.assertEqual(fp.resolve_registry_path(""),
+                             Path("/env/registry.json"))
+
+
+class ExampleRegistryTests(unittest.TestCase):
+    """The repo ships only registry/registry.example.json: the schema plus
+    one clearly fake entry. No live registry file may exist in the tree."""
+
+    def test_example_registry_matches_schema(self):
+        registry = fp.load_registry(EXAMPLE_REGISTRY_PATH)
+        self.assertEqual(registry["schema"], 1)
+        self.assertEqual(len(registry["entries"]), 1)
+        entry = registry["entries"][0]
+        for key in ("asset_id", "version", "published_at", "git_sha",
+                    "anchors", "seed_counter"):
+            self.assertIn(key, entry)
+        self.assertIn(".invalid", entry["asset_id"],
+                      "the shipped example entry must be clearly fake")
+
+    def test_verify_against_example_registry(self):
+        registry = fp.load_registry(EXAMPLE_REGISTRY_PATH)
+        entry = registry["entries"][0]
+        sample = "Some page text. " + " ".join(entry["anchors"]) + "."
+        results = fp.verify_text(sample, registry)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["asset_id"], entry["asset_id"])
+        self.assertTrue(results[0]["full_match"])
+
+    def test_no_live_registry_file_in_repo(self):
+        live = EXAMPLE_REGISTRY_PATH.parent / "registry.json"
+        self.assertFalse(
+            live.exists(),
+            "a live registry.json must never be present in the repo tree")
 
 
 if __name__ == "__main__":
