@@ -1,4 +1,5 @@
 # Quick Fix Synth ID
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/andrewdhorowitz-dev/opensource-quick-fixed-synth-id/badge)](https://scorecard.dev/viewer/?uri=github.com/andrewdhorowitz-dev/opensource-quick-fixed-synth-id) [![Scorecard](https://github.com/andrewdhorowitz-dev/opensource-quick-fixed-synth-id/actions/workflows/scorecard.yml/badge.svg)](https://github.com/andrewdhorowitz-dev/opensource-quick-fixed-synth-id/actions/workflows/scorecard.yml)
 
 **An open-source package implementing the Quick Fix Synth ID method —
 method and tooling, not a full system.**
