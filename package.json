@@ -1,0 +1,32 @@
+{
+  "name": "quick-fix-synth-id",
+  "version": "0.1.0",
+  "description": "Publish-time anchor tagging and fuzzy verification for documents and pages — a quick, fixed, smaller cousin of SynthID-Text, with a public detector.",
+  "license": "Apache-2.0",
+  "author": "Andrew Horowitz",
+  "homepage": "https://github.com/andrewdhorowitz-dev/opensource-quick-fixed-synth-id#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andrewdhorowitz-dev/opensource-quick-fixed-synth-id.git"
+  },
+  "bugs": {
+    "url": "https://github.com/andrewdhorowitz-dev/opensource-quick-fixed-synth-id/issues"
+  },
+  "keywords": ["provenance", "watermarking", "synthid", "fingerprinting", "publishing"],
+  "bin": {
+    "quick-fix-synth-id": "bin/quick-fix-synth-id.js"
+  },
+  "files": [
+    "bin/",
+    "tools/",
+    "registry/registry.example.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=14"
+  },
+  "scripts": {
+    "test": "python3 -m unittest discover -s tests && node tests/launcher_smoke.mjs"
+  }
+}
