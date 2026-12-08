@@ -292,6 +292,15 @@ Your live registry is deliberately **not** in this layout — see §7.
 
 ## 9. Usage
 
+Via npm (the launcher runs the bundled Python tool; Python 3 required):
+
+```bash
+npx quick-fix-synth-id tag --asset path/to/page.html --asset-id my-site --version 2026-12-06 --out path/to/page.tagged.html
+npx quick-fix-synth-id verify --file suspect.txt
+```
+
+Or directly with Python:
+
 ```bash
 # One-time: say where YOUR registry lives (outside this repo), or rely on
 # the default ~/.quick-fix-synth-id/registry.json
@@ -313,4 +322,4 @@ is the wrong place for third-party risk, and everything it needs
 
 ---
 
-*License: TBD by the author.*
+*License: Apache-2.0 — see [LICENSE](LICENSE). Copyright 2026 Andrew Horowitz.*
