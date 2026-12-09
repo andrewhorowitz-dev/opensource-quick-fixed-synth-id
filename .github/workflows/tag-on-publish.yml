@@ -61,10 +61,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out the publishing repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Check out the private registry store
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: ${{ inputs.registry_repo }}
           token: ${{ secrets.QFS_REGISTRY_TOKEN }}
