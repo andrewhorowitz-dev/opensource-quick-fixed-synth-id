@@ -5,7 +5,7 @@ name: Enable Auto-Merge
 # (auto-merge/arm-auto-merge.sh + auto-merge/exceptions.txt). This repo is
 # outside the fleet-kit org, and GitHub bars cross-org calls to private
 # reusable workflows, so this file forwards the pull_request event to the
-# dev org's own auto-merge wrapper (andrewdhorowitz-dev/.github), which runs
+# dev org's own auto-merge wrapper (andrewhorowitz-dev/.github), which runs
 # the same steps as fleet-kit's reusable workflow inline — the same shape
 # the fleet's Repo Guard workflows use. A repo named in fleet-kit's
 # exceptions list gets a green no-op run here: its auto-merge is never armed.
@@ -23,5 +23,5 @@ permissions:
 
 jobs:
   enable-auto-merge:
-    uses: andrewdhorowitz-dev/.github/.github/workflows/auto-merge.yml@main
+    uses: andrewhorowitz-dev/.github/.github/workflows/auto-merge.yml@main
     secrets: inherit
