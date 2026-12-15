@@ -1,0 +1,17 @@
+{
+  "project": "Quick Fixed Synth ID",
+  "status": "public",
+  "public_urls": {
+    "site": null,
+    "demo": null,
+    "docs": null,
+    "interactive": null
+  },
+  "private_hosts": [],
+  "section": {
+    "include": true,
+    "group": "projects",
+    "blurb": "Publish-time anchor tagging and fuzzy verification for documents and pages — a quick, fixed, smaller cousin of SynthID-Text, with a public detector.",
+    "family_visible": false
+  }
+}
