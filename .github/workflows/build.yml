@@ -26,7 +26,7 @@ jobs:
 
       - name: Install dependencies (when a lockfile exists)
         run: |
-          if [ -f package-lock.json ]; then npm ci; fi
+          if [ -f package-lock.json ]; then npm ci --ignore-scripts; fi
 
       - name: Test
         run: npm test
