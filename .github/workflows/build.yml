@@ -1,0 +1,32 @@
+name: Build
+
+# Fleet build-check standard (node profile — fleet-kit repo-standards/):
+# a check named exactly `build` that reports on every PR. Installs from
+# the lockfile when one exists and runs the package's own test script.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v5
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies (when a lockfile exists)
+        run: |
+          if [ -f package-lock.json ]; then npm ci; fi
+
+      - name: Test
+        run: npm test
