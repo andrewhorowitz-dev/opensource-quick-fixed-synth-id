@@ -4,6 +4,13 @@ name: Build
 # a check named exactly `build` that reports on every PR. Installs from
 # the lockfile when one exists and runs the package's own test script.
 
+# Concurrency (Dec 16, 2026): one run of this workflow per ref at a
+# time — a new PR head cancels the stale head's run instead of letting
+# both run to completion and burn runner minutes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
   push:
